@@ -307,7 +307,7 @@ const CONFIG = {
   // - 若全部層級在同一個分頁，填一個即可。
   // 未填入有效網址時會自動顯示示範資料。
   csvUrls: [
-    'PASTE_PUBLISHED_CSV_URL_HERE',
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ27tNIO_wirq0meFawUvmlJJ1m6xTmBH2PaVvD8ijsgmHMmLsYCBLDgG97zXm4Tl7DupMYvrACchqt/pub?gid=0&single=true&output=csv',
   ],
   defaultRange: '7d',
   defaultLevel: 'Account',
@@ -931,7 +931,7 @@ async function boot() {
     const now = new Date();
     document.getElementById('updatedAt').textContent = maxDate || '—';
     document.getElementById('footer').textContent =
-      `頁面載入於 ${ymd(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}，資料隨 ads-sync 試算表同步更新`;
+      `頁面載入於 ${ymd(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}，資料每日 09:00 與 18:00 自動更新`;
 
     const fromIn = document.getElementById('fromInput');
     const toIn = document.getElementById('toInput');
