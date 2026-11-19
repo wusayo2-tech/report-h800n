@@ -409,14 +409,14 @@ const METRICS = [
   { key: 'clk', label: '點擊', fmt: fmtInt },
   { key: 'ctr', label: 'CTR', fmt: fmtPct },
   { key: 'cpc', label: 'CPC', fmt: v => fmtMoney(v, 2) },
-  { key: 'conv', label: '轉換數', fmt: fmtConv },
+  { key: 'conv', label: '購買數', fmt: fmtConv },
   { key: 'val', label: '轉換價值', fmt: v => fmtMoney(v) },
   { key: 'roas', label: 'ROAS', fmt: fmtRoas },
   { key: 'cvr', label: 'CVR', fmt: fmtPct },
   { key: 'cpa', label: 'CPA', fmt: v => fmtMoney(v, 0) },
 ];
 const SECONDARY_KPIS = [
-  { key: 'conv', label: '總轉換數', fmt: fmtConv, better: 'up' },
+  { key: 'conv', label: '總購買數', fmt: fmtConv, better: 'up' },
   { key: 'ctr', label: '平均 CTR', fmt: fmtPct, better: 'up' },
   { key: 'cpc', label: '平均 CPC', fmt: v => fmtMoney(v, 2), better: 'down' },
   { key: 'cvr', label: '平均 CVR', fmt: fmtPct, better: 'up' },
