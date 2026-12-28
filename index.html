@@ -108,6 +108,17 @@
     .ratio-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); overflow: hidden; }
     .ratio-fill { height: 100%; border-radius: 999px; background: var(--hero-good); transition: width .5s ease; }
 
+    /* 與上一階段比較 */
+    .delta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+    .delta:empty { display: none; }
+    .delta b { font-weight: 700; font-size: 13px; color: var(--ink); white-space: nowrap; }
+    .delta b.good { color: var(--good); }
+    .delta b.bad { color: var(--bad); }
+    .hero .delta { font-size: 13px; color: var(--hero-muted); }
+    .hero .delta b { font-size: 15px; color: var(--hero-ink); }
+    .hero .delta b.good { color: var(--hero-good); }
+    .hero .delta b.bad { color: var(--hero-bad); }
+
     /* 明細表格 */
     .table-wrap { overflow: auto; max-height: 640px; }
     table.data { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
@@ -218,14 +229,17 @@
         <div class="p-5 sm:p-6">
           <div class="label text-sm font-semibold">總花費</div>
           <div id="kSpend" class="text-3xl sm:text-4xl font-extrabold mt-2 tracking-tight">—</div>
+          <div id="dSpend" class="delta mt-3"></div>
         </div>
         <div class="p-5 sm:p-6 border-t md:border-t-0 md:border-l hero-divider">
           <div class="label text-sm font-semibold">總轉換價值（營收）</div>
           <div id="kValue" class="text-3xl sm:text-4xl font-extrabold mt-2 tracking-tight">—</div>
+          <div id="dValue" class="delta mt-3"></div>
         </div>
         <div class="p-5 sm:p-6 border-t md:border-t-0 md:border-l hero-divider">
           <div class="label text-sm font-semibold">綜合 ROAS</div>
           <div id="kRoas" class="text-5xl sm:text-6xl font-extrabold mt-1 tracking-tight leading-none">—</div>
+          <div id="dRoas" class="delta mt-3"></div>
           <p id="roasSentence" class="label text-sm mt-3"></p>
           <div class="ratio-track mt-2" aria-hidden="true"><div id="roasBar" class="ratio-fill" style="width:0%"></div></div>
         </div>
@@ -234,6 +248,7 @@
 
     <!-- 次要 KPI -->
     <section class="surface strip rounded-2xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="效率指標" id="kpiStrip"></section>
+    <p id="compareNote" class="muted text-xs !mt-2 px-1"></p>
 
     <!-- 圖表 -->
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -567,6 +582,17 @@ function getRange() {
     default: return { from: addDays(today, -6), to: today };
   }
 }
+/* 上一階段：往前推同樣天數；「本月」則比上個月同期（例如 12/1–12/28 比 11/1–11/28） */
+function getPrevRange(from, to) {
+  if (state.range === 'month') {
+    const [y, m] = from.split('-').map(Number);
+    const prefix = ymd(new Date(y, m - 2, 1)).slice(0, 8);
+    const lastDay = new Date(y, m - 1, 0).getDate();
+    return { from: prefix + '01', to: prefix + pad(Math.min(Number(to.slice(8, 10)), lastDay)) };
+  }
+  const len = diffDays(from, to) + 1;
+  return { from: addDays(from, -len), to: addDays(from, -1) };
+}
 const platformMatch = r => state.platform === 'all' || r.platform === state.platform;
 const inRange = (r, from, to) => r.date >= from && r.date <= to;
 
@@ -603,7 +629,13 @@ function render() {
     `${from} 至 ${to}（${len} 天）`;
 
   renderLevelTabs(from, to);
-  renderKpis(sumRows(cur), cur.length > 0);
+  const prev = getPrevRange(from, to);
+  const firstDate = DATA.reduce((m, r) => (!m || r.date < m ? r.date : m), '');
+  const onlyToday = from >= ymd(new Date()); // 只看今天時數據不完整，不顯示增減
+  const prevCovered = !!firstDate && prev.from >= firstDate;
+  const prevRows = prevCovered ? base.filter(r => inRange(r, prev.from, prev.to)) : [];
+  renderKpis(sumRows(cur), cur.length > 0, prevRows.length ? sumRows(prevRows) : null, !onlyToday);
+  renderCompareNote(prev, prevCovered, prevRows.length > 0, cur.length > 0, to, onlyToday);
   renderTrend(cur, from, to);
   renderShare(levelRows.filter(r => inRange(r, from, to)));
   renderTable(cur, from, to);
@@ -623,7 +655,36 @@ function renderLevelTabs(from, to) {
   }).join('');
 }
 
-function renderKpis(t, hasData) {
+/* better：'up' 增加是好事、'down' 減少是好事、'none' 不分好壞（花費） */
+function deltaHtml(curV, prevV, fmt, better, showChange) {
+  if (prevV === null || prevV === undefined) return '上一階段 —';
+  const prevText = `<span>上一階段 ${fmt(prevV)}</span>`;
+  if (!showChange || curV === null || curV === undefined || !prevV) return prevText;
+  const change = (curV - prevV) / prevV;
+  if (Math.abs(change) < 0.0005) return `<b>持平</b>${prevText}`;
+  const up = change > 0;
+  const tone = better === 'none' ? '' : (up === (better === 'up') ? 'good' : 'bad');
+  const pct = (Math.abs(change) * 100).toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `<b class="${tone}"><span aria-hidden="true">${up ? '▲' : '▼'}</span><span class="sr-only">${up ? '增加' : '減少'}</span> ${pct}%</b>${prevText}`;
+}
+
+function renderCompareNote(prev, covered, hasPrev, hasData, to, onlyToday) {
+  const el = document.getElementById('compareNote');
+  if (!hasData) { el.textContent = ''; return; }
+  const span = prev.from === prev.to ? prev.from : `${prev.from} 至 ${prev.to}`;
+  if (!covered) { el.textContent = `上一階段（${span}）超出報表保留的資料範圍，無法比較。`; return; }
+  if (!hasPrev) { el.textContent = `上一階段（${span}）沒有資料，無法比較。`; return; }
+  const partial = onlyToday ? '今天的數據還沒跑完，先不顯示增減。'
+    : to >= ymd(new Date()) ? '今天的數據還沒跑完，花費、營收和購買數會比實際低。' : '';
+  el.textContent = `上一階段：${span}。${partial}`;
+}
+
+function renderKpis(t, hasData, p, showChange) {
+  const delta = (key, fmt, better) => hasData && p ? deltaHtml(t[key], p[key], fmt, better, showChange) : '';
+  document.getElementById('dSpend').innerHTML = delta('spend', v => fmtMoney(v), 'none');
+  document.getElementById('dValue').innerHTML = delta('val', v => fmtMoney(v), 'up');
+  document.getElementById('dRoas').innerHTML = delta('roas', fmtRoas, 'up');
+
   document.getElementById('kSpend').textContent = hasData ? fmtMoney(t.spend) : '—';
   document.getElementById('kValue').textContent = hasData ? fmtMoney(t.val) : '—';
   document.getElementById('kRoas').textContent = hasData ? fmtRoas(t.roas) : '—';
@@ -642,6 +703,7 @@ function renderKpis(t, hasData) {
     <div class="p-4 sm:p-5 ${i > 0 ? 'border-l hairline' : ''} ${i >= 2 ? 'border-t sm:border-t-0 hairline' : ''}">
       <div class="muted text-xs font-semibold">${m.label}</div>
       <div class="text-xl sm:text-2xl font-extrabold mt-1 tracking-tight">${hasData ? m.fmt(t[m.key]) : '—'}</div>
+      <div class="delta mt-1.5">${delta(m.key, m.fmt, m.better)}</div>
     </div>`).join('');
   // 修正手機兩欄時的左框線
   document.querySelectorAll('#kpiStrip > div').forEach((el, i) => {
